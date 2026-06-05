@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════════
-   OPEN CRIT — MAIN ENGINE
+   OPEN CRIT — MAIN ENGINE (FIXED AUTHENTICATION)
    Panel gallery + Kuratorial + Google Auth + Search/Filter
    ════════════════════════════════════════════════════════════════ */
 
@@ -210,78 +210,85 @@ function markReacted(row, type) {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   GOOGLE AUTH
+   GOOGLE AUTH (FIXED FOR PUBLIC ACCESS)
    ════════════════════════════════════════════════════════════════ */
 function initGoogleAuth() {
-  /* Try restore session */
+  /* Restore Session */
   try {
     const saved = localStorage.getItem(AUTH_KEY);
     if (saved) {
       currentUser = JSON.parse(saved);
       renderAuthUI();
+      return;
     }
-  } catch {}
+  } catch(e) { console.warn("Failed to restore session:", e); }
 
-  /* Init Google Identity Services */
+  /* Inisialisasi Google Identity Services SDK */
   if (typeof google !== 'undefined' && google.accounts) {
     google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
       callback: handleCredential,
       auto_select: false,
     });
-  }
 
-  /* Sign-in button */
-  const btn = $('#googleSignInBtn');
-  if (btn) btn.addEventListener('click', triggerGoogleSignIn);
+    /* RENDER TOMBOL RESMI GOOGLE
+       Menimpa struktur button internal milik elemen #googleSignInBtn di HTML secara aman
+       agar kompatibel di Safari, mode Incognito, dan perangkat mobile. */
+    const btnContainer = $('#googleSignInBtn');
+    if (btnContainer) {
+      google.accounts.id.renderButton(
+        btnContainer,
+        { 
+          theme: 'filled_blue', 
+          size: 'large', 
+          text: 'signin_with',
+          shape: 'pill',
+          width: 240
+        }
+      );
+    }
+    
+    // Aktifkan juga One Tap UX secara pasif jika tidak diblokir browser
+    google.accounts.id.prompt();
+
+  } else {
+    /* Fallback jika CDN skrip Google gagal dimuat/diblokir oleh adblocker */
+    const btn = $('#googleSignInBtn');
+    if (btn) {
+      btn.addEventListener('click', promptFallbackLogin);
+    }
+  }
 }
 
 function isSafari() {
   return /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 }
 
-function triggerGoogleSignIn() {
-  const hasValidClientId = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.includes('YOUR_GOOGLE');
-  if (hasValidClientId && typeof google !== 'undefined' && google.accounts) {
-    google.accounts.id.prompt();
-  } else {
-    promptFallbackLogin();
-  }
-}
-
 function promptFallbackLogin() {
-  /* Tampilkan form input yang lebih rapi */
   const gate = $('#loginGate');
   if (!gate) return;
 
   gate.innerHTML = `
-    <p class="login-gate__text">Masuk dengan akun Google Anda.</p>
-    <div style="width:100%;display:flex;flex-direction:column;gap:10px;max-width:320px;">
+    <p class="login-gate__text">Masuk secara manual untuk mengirim komentar.</p>
+    <div style="width:100%;display:flex;flex-direction:column;gap:10px;max-width:320px;margin: 0 auto;">
       <input type="text" id="fallbackName" placeholder="Nama lengkap"
         style="font:inherit;font-size:14px;padding:10px 14px;border:1.5px solid var(--gray-300);
-               border-radius:6px;outline:none;width:100%;">
+               border-radius:6px;outline:none;width:100%;background:var(--paper);">
       <input type="email" id="fallbackEmail" placeholder="Email Gmail Anda"
         style="font:inherit;font-size:14px;padding:10px 14px;border:1.5px solid var(--gray-300);
-               border-radius:6px;outline:none;width:100%;">
-      <button id="fallbackSubmit" class="btn-google" style="justify-content:center;">
+               border-radius:6px;outline:none;width:100%;background:var(--paper);">
+      <button id="fallbackSubmit" class="btn-google" style="justify-content:center;width:100%;">
         Masuk →
       </button>
     </div>
-    <p style="font-size:11px;color:var(--ink-light);text-align:center;margin-top:4px;">
-      ${isSafari() ? 'Safari tidak mendukung login Google langsung.' : 'Mode login manual.'}
-    </p>
   `;
 
   $('#fallbackSubmit')?.addEventListener('click', () => {
     const name  = $('#fallbackName')?.value.trim();
     const email = $('#fallbackEmail')?.value.trim().toLowerCase();
 
-    if (!name) {
-      alert('Nama tidak boleh kosong.'); return;
-    }
-    if (!email || !email.includes('@')) {
-      alert('Email tidak valid.'); return;
-    }
+    if (!name) { alert('Nama tidak boleh kosong.'); return; }
+    if (!email || !email.includes('@')) { alert('Email tidak valid.'); return; }
 
     currentUser = { name, email, picture: '' };
     localStorage.setItem(AUTH_KEY, JSON.stringify(currentUser));
@@ -290,8 +297,8 @@ function promptFallbackLogin() {
 }
 
 function handleCredential(response) {
-  /* Decode JWT payload (no verification needed client-side for display) */
   try {
+    /* Mengurai komponen data JWT Payload secara aman di sisi klien */
     const payload = JSON.parse(atob(response.credential.split('.')[1]));
     currentUser = {
       name:    payload.name    || '',
@@ -301,17 +308,21 @@ function handleCredential(response) {
     localStorage.setItem(AUTH_KEY, JSON.stringify(currentUser));
     renderAuthUI();
   } catch (e) {
-    console.error('Auth error:', e);
+    console.error('Auth payload decoding error:', e);
+    promptFallbackLogin();
   }
 }
 
 function signOut() {
   currentUser = null;
   localStorage.removeItem(AUTH_KEY);
-  renderAuthUI();
+  
   if (typeof google !== 'undefined' && google.accounts) {
     google.accounts.id.disableAutoSelect();
   }
+  
+  /* Me-refresh halaman secara halus untuk mengembalikan kondisi penampung tombol asli */
+  window.location.reload();
 }
 
 function isAdmin(user) {
@@ -329,12 +340,14 @@ function renderAuthUI() {
     loginGate.hidden = true;
     commentForm.hidden = false;
 
-    /* Show admin nav link if admin */
+    /* Tampilkan akses navigasi admin jika terverifikasi di daftar whitelist */
     const adminLink = $('#adminNavLink');
     if (adminLink) adminLink.hidden = !isAdmin(currentUser);
+    
     const avatarHTML = currentUser.picture
       ? `<img src="${escapeHTML(currentUser.picture)}" class="comment-form__user-avatar" alt="">`
       : `<div class="comment-form__user-avatar" style="width:34px;height:34px;border-radius:50%;background:var(--blue-light);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--blue);">${escapeHTML(currentUser.name.charAt(0).toUpperCase())}</div>`;
+    
     userInfo.innerHTML = `
       ${avatarHTML}
       <div>
@@ -386,7 +399,6 @@ function initCommentForm() {
       status.textContent = '✓ Kiriman terkirim! Akan muncul dalam beberapa saat.';
       status.hidden = false;
 
-      /* Reload data after short delay */
       setTimeout(loadData, 2500);
     } catch (err) {
       status.className = 'send-status is-error';
@@ -543,7 +555,6 @@ async function loadData() {
     const countEl = $('#liveCount');
     if (countEl) countEl.textContent = String(allData.length).padStart(3, '0');
 
-    /* Build slideshow from top images (only on first load) */
     if (slideImages.length === 0) buildSlideshow(allData);
 
     renderGallery();
@@ -569,7 +580,6 @@ async function loadKuratorial() {
     const text = await res.text();
     const rows = parseCSV(text).slice(1);
 
-    /* Expected columns: 0=TIME, 1=TITLE, 2=CONTENT(HTML), 3=IMAGE_URL */
     kurData = rows
       .filter(r => r[2] && r[2].trim())
       .map((r, i) => ({
@@ -580,9 +590,8 @@ async function loadKuratorial() {
         image:   r[3] || '',
         year:    getYear(r[0]),
       }))
-      .reverse(); /* newest first */
+      .reverse();
 
-    /* Build year list */
     const years = [...new Set(kurData.map(d => d.year).filter(Boolean))].sort((a,b) => b-a);
     if (yearListEl) {
       yearListEl.innerHTML = years.map(y =>
@@ -613,9 +622,7 @@ function renderKuratorial() {
     return;
   }
 
-  /* Number from high to low within filtered set */
   contentEl.innerHTML = data.map((item, idx) => {
-    const num = String(data.length - idx).padStart(2, '0');
     const mediaHTML = item.image
       ? `<img src="${escapeHTML(item.image)}" alt="${escapeHTML(item.title)}" style="max-width:100%;margin-top:1.5rem;border-radius:3px;">`
       : '';
@@ -644,7 +651,6 @@ function applyFilter(tag) {
   if (el) el.hidden = false;
   if (tagEl) tagEl.textContent = tag;
 
-  /* Highlight matching chip */
   $$('.chip').forEach(c => c.classList.toggle('is-active', c.dataset.tag === tag));
 
   renderGallery();
@@ -716,15 +722,13 @@ function closeModal() { $('#imageModal').hidden = true; }
    DELEGATED EVENTS
    ════════════════════════════════════════════════════════════════ */
 document.addEventListener('click', e => {
-  /* Slide indicator click */
   const indicator = e.target.closest('.hero-indicator');
   if (indicator) {
     goToSlide(+indicator.dataset.slide);
-    startSlideshow(); /* reset timer */
+    startSlideshow();
     return;
   }
 
-  /* Tag chip or card tag */
   const tag = e.target.closest('[data-tag]');
   if (tag) {
     if (currentPage !== 'panel') showPage('panel');
@@ -734,7 +738,6 @@ document.addEventListener('click', e => {
     return;
   }
 
-  /* Sort button */
   const sortBtn = e.target.closest('[data-sort]');
   if (sortBtn) {
     $$('.sort-toggle__btn').forEach(b => {
@@ -748,7 +751,6 @@ document.addEventListener('click', e => {
     return;
   }
 
-  /* Read more */
   const more = e.target.closest('.card__more');
   if (more) {
     const card = more.closest('.card');
@@ -757,23 +759,18 @@ document.addEventListener('click', e => {
     return;
   }
 
-  /* Reaction */
   const reaction = e.target.closest('.reaction');
   if (reaction) { handleReaction(reaction); return; }
 
-  /* Clear filter */
   if (e.target.closest('#clearFilter')) { clearFilter(); return; }
 
-  /* Modal close */
   if (e.target.id === 'imageModal' || e.target.classList.contains('modal__close')) {
     closeModal(); return;
   }
 
-  /* Image zoom */
   const zoomImg = e.target.closest('img[data-zoom]');
   if (zoomImg) { openImage(zoomImg.dataset.zoom); return; }
 
-  /* Kuratorial year button */
   const yearBtn = e.target.closest('.kur-year-btn');
   if (yearBtn) {
     activeKurYear = +yearBtn.dataset.year;
@@ -809,17 +806,12 @@ function initAdminPage() {
 }
 
 function initAdminEditor() {
-  /* New post button */
-  $('#btnNewPost')?.addEventListener('click', () => {
-    openEditor(null);
-  });
+  $('#btnNewPost')?.addEventListener('click', () => { openEditor(null); });
 
-  /* Close / cancel */
   ['#btnCloseEditor','#btnCancelEdit'].forEach(sel => {
     $(sel)?.addEventListener('click', closeEditor);
   });
 
-  /* Toolbar buttons */
   $$('.editor-tool').forEach(btn => {
     btn.addEventListener('click', () => {
       const cmd = btn.dataset.cmd;
@@ -839,13 +831,8 @@ function initAdminEditor() {
     });
   });
 
-  /* Live preview */
   $('#kurIsi')?.addEventListener('input', updatePreview);
-
-  /* Submit */
   $('#btnSubmitKur')?.addEventListener('click', submitKuratorial);
-
-  /* Refresh list */
   $('#btnRefreshKur')?.addEventListener('click', loadAdminKurList);
 }
 
@@ -853,7 +840,6 @@ function openEditor(item) {
   const editor = $('#adminEditor');
   if (!editor) return;
 
-  /* Reset fields */
   const today = new Date().toISOString().split('T')[0];
   $('#kurJudul').value    = item ? item.title   : '';
   $('#kurTanggal').value  = item ? (item.time ? parseTimestamp(item.time)?.toISOString().split('T')[0] : today) : today;
@@ -861,7 +847,6 @@ function openEditor(item) {
   $('#kurIsi').innerHTML  = item ? item.content : '';
   $('#editorTitle').textContent = item ? 'Edit Tulisan' : 'Tulisan Baru';
 
-  /* Store row for editing */
   editor.dataset.editRow = item ? item.row : '';
 
   updatePreview();
@@ -928,10 +913,8 @@ async function submitKuratorial() {
       ...(editRow ? { row: editRow } : {}),
     });
 
-    /* no-cors karena Apps Script tidak support CORS dari browser */
     await fetch(`${WEBAPP_URL}?${params}`, { mode: 'no-cors' });
 
-    /* Anggap berhasil setelah fetch selesai tanpa throw */
     if (status) {
       status.className = 'send-status is-success';
       status.textContent = '✓ Berhasil disimpan! Memuat ulang daftar...';
@@ -939,7 +922,6 @@ async function submitKuratorial() {
     }
 
     closeEditor();
-    /* Reload setelah 3 detik beri waktu Sheets update */
     setTimeout(() => {
       loadAdminKurList();
       loadKuratorial();
@@ -997,7 +979,6 @@ async function loadAdminKurList() {
       </div>`
     ).join('');
 
-    /* Edit on row click */
     listEl.querySelectorAll('.admin-list-item').forEach(el => {
       el.addEventListener('click', (e) => {
         if (e.target.closest('.btn-admin-delete')) return;
@@ -1007,7 +988,6 @@ async function loadAdminKurList() {
       });
     });
 
-    /* Delete buttons */
     listEl.querySelectorAll('.btn-admin-delete').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -1018,9 +998,7 @@ async function loadAdminKurList() {
         btn.disabled = true;
         try {
           await fetch(`${WEBAPP_URL}?action=deleteKuratorial&row=${row}&email=${encodeURIComponent(currentUser.email)}`, { mode: 'no-cors' });
-          /* Optimistic — hapus item dari UI langsung */
           btn.closest('.admin-list-item').remove();
-          /* Reload list setelah 3 detik */
           setTimeout(loadAdminKurList, 3000);
         } catch (err) {
           console.error('delete error:', err);
@@ -1037,13 +1015,12 @@ async function loadAdminKurList() {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   HERO SLIDESHOW — top images by reaction count
+   HERO SLIDESHOW
    ════════════════════════════════════════════════════════════════ */
 function buildSlideshow(data) {
   const slidesEl = $('#heroSlides');
   if (!slidesEl) return;
 
-  /* Pick items that have images, sorted by total reactions */
   const withImages = data
     .filter(d => {
       const urls = d.content.match(URL_RE) || [];
@@ -1054,15 +1031,13 @@ function buildSlideshow(data) {
       const sb = (+b.like||0)+(+b.hug||0)+(+b.idea||0);
       return sb - sa;
     })
-    .slice(0, 8); /* max 8 slides */
+    .slice(0, 8);
 
   if (withImages.length === 0) {
-    /* Fallback: solid blue, no slides */
     slidesEl.style.background = 'var(--blue)';
     return;
   }
 
-  /* Extract image URLs */
   slideImages = withImages.map(d => {
     const urls = d.content.match(URL_RE) || [];
     for (const u of urls) {
@@ -1072,13 +1047,11 @@ function buildSlideshow(data) {
     return null;
   }).filter(Boolean);
 
-  /* Build slide divs */
   slidesEl.innerHTML = slideImages.map((src, i) =>
     `<div class="hero-slide ${i === 0 ? 'is-active' : ''}"
           style="background-image:url('${encodeURI(decodeURI(src))}')"></div>`
   ).join('');
 
-  /* Build indicators */
   const existingIndicators = $('.hero-indicators');
   if (existingIndicators) existingIndicators.remove();
 
@@ -1116,7 +1089,7 @@ function startSlideshow() {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   BOOT
+   BOOT / INITIALIZATION
    ════════════════════════════════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', () => {
   initGoogleAuth();
