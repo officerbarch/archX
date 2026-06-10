@@ -627,6 +627,12 @@ function renderKuratorial() {
       ? `<img src="${escapeHTML(item.image)}" alt="${escapeHTML(item.title)}" style="max-width:100%;margin-top:1.5rem;border-radius:3px;">`
       : '';
 
+    /* Render content — jika plain text, wrap dalam paragraf */
+    const isHTML = /<[a-z][\s\S]*>/i.test(item.content);
+    const bodyHTML = isHTML
+      ? item.content
+      : item.content.split('\n').filter(l => l.trim()).map(l => `<p>${escapeHTML(l)}</p>`).join('');
+
     return `
       <div class="kur-entry">
         <div class="kur-entry__left">
@@ -635,7 +641,7 @@ function renderKuratorial() {
         </div>
         <div class="kur-entry__right">
           <div class="kur-entry__rule"></div>
-          <div class="kur-entry__body">${item.content}${mediaHTML}</div>
+          <div class="kur-entry__body">${bodyHTML}${mediaHTML}</div>
         </div>
       </div>`;
   }).join('');
@@ -980,11 +986,13 @@ async function loadAdminKurList() {
     ).join('');
 
     listEl.querySelectorAll('.admin-list-item').forEach(el => {
+      const row  = +el.dataset.row;
+      const item = items.find(d => d.row === row);
+      if (!item) return;
+      el._kurItem = item;
       el.addEventListener('click', (e) => {
         if (e.target.closest('.btn-admin-delete')) return;
-        const row = +el.dataset.row;
-        const item = items.find(d => d.row === row);
-        if (item) openEditor(item);
+        openEditor(el._kurItem);
       });
     });
 
