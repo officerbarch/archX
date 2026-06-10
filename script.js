@@ -820,7 +820,7 @@ function initAdminEditor() {
 
   $$('.editor-tool').forEach(btn => {
     btn.addEventListener('click', () => {
-      const cmd = btn.dataset.cmd;
+      const cmd    = btn.dataset.cmd;
       const editor = $('#kurIsi');
       if (!editor) return;
       editor.focus();
@@ -830,6 +830,14 @@ function initAdminEditor() {
       } else if (cmd === 'link') {
         const url = prompt('Masukkan URL:');
         if (url) document.execCommand('createLink', false, url);
+      } else if (cmd === 'image') {
+        const url = prompt('Masukkan URL gambar:');
+        if (!url) return;
+        /* Sisipkan gambar di posisi kursor */
+        const imgHTML = `<figure style="margin:1.5rem 0;">
+          <img src="${url}" alt="" style="max-width:100%;border-radius:4px;display:block;">
+        </figure>`;
+        document.execCommand('insertHTML', false, imgHTML);
       } else {
         document.execCommand(cmd, false, null);
       }
