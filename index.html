@@ -244,8 +244,13 @@
 
             <div class="admin-field">
               <label class="admin-label">Isi Tulisan</label>
-              <!-- Toolbar -->
-              <div class="editor-toolbar">
+              <!-- Mode toggle -->
+              <div class="editor-mode-toggle">
+                <button class="editor-mode-btn is-active" id="btnModeVisual">Visual</button>
+                <button class="editor-mode-btn" id="btnModeHTML">HTML</button>
+              </div>
+              <!-- Toolbar (visual mode only) -->
+              <div class="editor-toolbar" id="editorToolbar">
                 <button class="editor-tool" data-cmd="bold" title="Bold"><b>B</b></button>
                 <button class="editor-tool" data-cmd="italic" title="Italic"><i>I</i></button>
                 <button class="editor-tool" data-cmd="underline" title="Underline"><u>U</u></button>
@@ -261,9 +266,12 @@
                 <div class="editor-tool-sep"></div>
                 <button class="editor-tool" data-cmd="removeFormat" title="Clear format">✕ Format</button>
               </div>
-              <!-- Rich text area -->
+              <!-- Visual editor -->
               <div id="kurIsi" class="admin-richtext" contenteditable="true"
                    data-placeholder="Tulis isi kuratorial di sini..."></div>
+              <!-- HTML editor (hidden by default) -->
+              <textarea id="kurIsiHTML" class="admin-html-editor"
+                        placeholder="Tulis atau edit HTML di sini..." hidden></textarea>
             </div>
 
             <!-- Preview -->
