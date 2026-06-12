@@ -629,9 +629,18 @@ function renderKuratorial() {
 
     /* Render content — jika plain text, wrap dalam paragraf */
     const isHTML = /<[a-z][\s\S]*>/i.test(item.content);
-    const bodyHTML = isHTML
-      ? item.content
-      : item.content.split('\n').filter(l => l.trim()).map(l => `<p>${escapeHTML(l)}</p>`).join('');
+    let bodyHTML;
+    if (isHTML) {
+      bodyHTML = item.content;
+    } else {
+      /* Split on double newline dulu, lalu single newline */
+      const chunks = item.content
+        .split(/\n\n+/)
+        .flatMap(chunk => chunk.split(/\n/))
+        .map(line => line.trim())
+        .filter(line => line.length > 0);
+      bodyHTML = chunks.map(line => `<p>${escapeHTML(line)}</p>`).join('');
+    }
 
     return `
       <div class="kur-entry">
@@ -818,6 +827,37 @@ function initAdminEditor() {
     $(sel)?.addEventListener('click', closeEditor);
   });
 
+  /* Mode toggle — Visual / HTML */
+  let editorMode = 'visual';
+
+  $('#btnModeVisual')?.addEventListener('click', () => {
+    if (editorMode === 'visual') return;
+    const htmlEl   = $('#kurIsiHTML');
+    const visualEl = $('#kurIsi');
+    if (htmlEl && visualEl) visualEl.innerHTML = htmlEl.value;
+    editorMode = 'visual';
+    $('#btnModeVisual')?.classList.add('is-active');
+    $('#btnModeHTML')?.classList.remove('is-active');
+    $('#editorToolbar').hidden = false;
+    $('#kurIsi').hidden        = false;
+    $('#kurIsiHTML').hidden    = true;
+    updatePreview();
+  });
+
+  $('#btnModeHTML')?.addEventListener('click', () => {
+    if (editorMode === 'html') return;
+    const htmlEl   = $('#kurIsiHTML');
+    const visualEl = $('#kurIsi');
+    if (htmlEl && visualEl) htmlEl.value = visualEl.innerHTML;
+    editorMode = 'html';
+    $('#btnModeHTML')?.classList.add('is-active');
+    $('#btnModeVisual')?.classList.remove('is-active');
+    $('#editorToolbar').hidden = true;
+    $('#kurIsi').hidden        = true;
+    $('#kurIsiHTML').hidden    = false;
+    htmlEl?.addEventListener('input', updatePreview);
+  });
+
   $$('.editor-tool').forEach(btn => {
     btn.addEventListener('click', () => {
       const cmd    = btn.dataset.cmd;
@@ -861,6 +901,14 @@ function openEditor(item) {
   $('#kurIsi').innerHTML  = item ? item.content : '';
   $('#editorTitle').textContent = item ? 'Edit Tulisan' : 'Tulisan Baru';
 
+  /* Reset ke mode Visual */
+  $('#kurIsi').hidden        = false;
+  $('#kurIsiHTML').hidden    = true;
+  $('#editorToolbar').hidden = false;
+  $('#btnModeVisual')?.classList.add('is-active');
+  $('#btnModeHTML')?.classList.remove('is-active');
+  if ($('#kurIsiHTML')) $('#kurIsiHTML').value = '';
+
   editor.dataset.editRow = item ? item.row : '';
 
   updatePreview();
@@ -874,22 +922,33 @@ function closeEditor() {
 }
 
 function updatePreview() {
-  const preview = $('#kurPreview');
-  const isi     = $('#kurIsi');
-  const gambar  = $('#kurGambar');
-  if (!preview || !isi) return;
+  const preview  = $('#kurPreview');
+  const visualEl = $('#kurIsi');
+  const htmlEl   = $('#kurIsiHTML');
+  const gambar   = $('#kurGambar');
+  if (!preview) return;
+
+  /* Get content from whichever mode is active */
+  const content = (htmlEl && !htmlEl.hidden)
+    ? htmlEl.value
+    : (visualEl ? visualEl.innerHTML : '');
 
   const imgHTML = gambar?.value
     ? `<img src="${escapeHTML(gambar.value)}" style="max-width:100%;margin-top:1rem;border-radius:4px;" alt="">`
     : '';
-  preview.innerHTML = isi.innerHTML + imgHTML;
+  preview.innerHTML = content + imgHTML;
 }
 
 async function submitKuratorial() {
   const judul   = $('#kurJudul')?.value.trim();
   const tanggal = $('#kurTanggal')?.value;
   const gambar  = $('#kurGambar')?.value.trim();
-  const isi     = $('#kurIsi')?.innerHTML.trim();
+  const visualEl = $('#kurIsi');
+  const htmlEl   = $('#kurIsiHTML');
+  /* Read from whichever editor mode is active */
+  const isi = (htmlEl && !htmlEl.hidden)
+    ? htmlEl.value.trim()
+    : (visualEl ? visualEl.innerHTML.trim() : '');
   const status  = $('#adminSaveStatus');
   const btn     = $('#btnSubmitKur');
   const editRow = $('#adminEditor')?.dataset.editRow;
