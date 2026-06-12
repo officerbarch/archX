@@ -6,7 +6,7 @@
 /* ─────────── CONFIG ─────────── */
 const SHEET_ID    = '1TU-kxx73GV57gKBRThfYDXcfcafYejoa7WzJ20SEpFY';
 const SHEET_URL   = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv`;
-const WEBAPP_URL  = 'https://script.google.com/macros/s/AKfycbwJQlyvjd2YtuQey5OXNgwSt4max4gwreS3OPOSMpIAu_XJwYABlxzVOFw7H_dBm6l3/exec';
+const WEBAPP_URL  = 'https://script.google.com/macros/s/AKfycbw61aZZy2nFDy-Z3xj7k13kmwjbARMUCeX1vVcZ_P-3mZLZNQba4h6tw9Sb6G3IBYiU/exec';
 
 /* Kuratorial sheet — correct gid from Google Sheets */
 const KUR_SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=1682806548`;
@@ -986,7 +986,13 @@ async function submitKuratorial() {
       ...(editRow ? { row: editRow } : {}),
     });
 
-    await fetch(`${WEBAPP_URL}?${params}`, { mode: 'no-cors' });
+    /* Gunakan POST agar konten HTML panjang tidak terpotong di URL */
+    await fetch(WEBAPP_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
 
     if (status) {
       status.className = 'send-status is-success';
